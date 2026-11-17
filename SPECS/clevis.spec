@@ -1,18 +1,12 @@
 Name:           clevis
-Version:        21
-Release:        209%{?dist}
+Version:        23
+Release:        1%{?dist}
 Summary:        Automated decryption framework
 
 License:        GPLv3+
 URL:            https://github.com/latchset/%{name}
 Source0:        https://github.com/latchset/%{name}/releases/download/v%{version}/%{name}-%{version}.tar.xz
 Source1:        clevis.sysusers
-
-Patch0:         0001-PKCS-11-pin-fix-dracut-for-unconfigured-device.patch
-Patch1:         0002-Fix-potential-race-condition.patch
-Patch2:         0003-Fix-to-start-pcscd-appropriately.patch
-Patch3:         0004-tpm2-use-first-pcr-algorithm-bank-supported-by.patch
-Patch4:         0005-Include-tpm2_getcap-as-dracut-required-binary.patch
 
 BuildRequires:  git-core
 BuildRequires:  gcc
@@ -127,7 +121,7 @@ Automatically unlocks LUKS block devices through a PKCS#11 device.
 %autosetup -S git
 
 %build
-%meson -Duser=clevis -Dgroup=clevis
+%meson -Duser=clevis -Dgroup=clevis -Dtpm1=disabled
 %meson_build
 
 %install
@@ -162,10 +156,13 @@ systemctl preset %{name}-luks-askpass.path >/dev/null 2>&1 || :
 %{_bindir}/%{name}-encrypt-tpm2
 %{_bindir}/%{name}-encrypt-sss
 %{_bindir}/%{name}-encrypt-null
+%{_bindir}/%{name}-decrypt-file
+%{_bindir}/%{name}-encrypt-file
 %{_bindir}/%{name}
 %{_mandir}/man1/%{name}-encrypt-tang.1*
 %{_mandir}/man1/%{name}-encrypt-tpm2.1*
 %{_mandir}/man1/%{name}-encrypt-sss.1*
+%{_mandir}/man1/%{name}-encrypt-file.1*
 %{_mandir}/man1/%{name}-decrypt.1*
 %{_mandir}/man1/%{name}.1*
 %{_sysusersdir}/clevis.conf
@@ -192,16 +189,16 @@ systemctl preset %{name}-luks-askpass.path >/dev/null 2>&1 || :
 
 %files systemd
 %{_libexecdir}/%{name}-luks-askpass
-%{_libexecdir}/%{name}-luks-unlocker
 %{_unitdir}/%{name}-luks-askpass.path
 %{_unitdir}/%{name}-luks-askpass.service
 
 %files dracut
-%{_prefix}/lib/dracut/modules.d/60%{name}
-%{_prefix}/lib/dracut/modules.d/60%{name}-pin-null/module-setup.sh
-%{_prefix}/lib/dracut/modules.d/60%{name}-pin-sss/module-setup.sh
-%{_prefix}/lib/dracut/modules.d/60%{name}-pin-tang/module-setup.sh
-%{_prefix}/lib/dracut/modules.d/60%{name}-pin-tpm2/module-setup.sh
+%{_prefix}/lib/dracut/modules.d/50%{name}
+%{_prefix}/lib/dracut/modules.d/50%{name}-pin-null/module-setup.sh
+%{_prefix}/lib/dracut/modules.d/50%{name}-pin-sss/module-setup.sh
+%{_prefix}/lib/dracut/modules.d/50%{name}-pin-tang/module-setup.sh
+%{_prefix}/lib/dracut/modules.d/50%{name}-pin-tpm2/module-setup.sh
+%{_prefix}/lib/dracut/modules.d/50%{name}-pin-file/module-setup.sh
 
 %files pin-pkcs11
 %{_libexecdir}/%{name}-luks-pkcs11-askpass
@@ -213,15 +210,23 @@ systemctl preset %{name}-luks-askpass.path >/dev/null 2>&1 || :
 %{_unitdir}/%{name}-luks-pkcs11-askpass.service
 %{_unitdir}/%{name}-luks-pkcs11-askpass.socket
 %{_mandir}/man1/%{name}-encrypt-pkcs11.1*
-%{_prefix}/lib/dracut/modules.d/60%{name}-pin-pkcs11/module-setup.sh
-%{_prefix}/lib/dracut/modules.d/60%{name}-pin-pkcs11/%{name}-pkcs11-hook.sh
-%{_prefix}/lib/dracut/modules.d/60%{name}-pin-pkcs11/%{name}-pkcs11-prehook.sh
+%{_prefix}/lib/dracut/modules.d/50%{name}-pin-pkcs11/module-setup.sh
+%{_prefix}/lib/dracut/modules.d/50%{name}-pin-pkcs11/%{name}-pkcs11-hook.sh
+%{_prefix}/lib/dracut/modules.d/50%{name}-pin-pkcs11/%{name}-pkcs11-prehook.sh
 
 %files udisks2
 %{_sysconfdir}/xdg/autostart/%{name}-luks-udisks2.desktop
 %attr(4755, root, root) %{_libexecdir}/%{name}-luks-udisks2
 
 %changelog
+* Wed May 13 2026 Sergio Arroutbi <sarroutb@redhat.com> - 23-1
+- Rebase to clevis-23 upstream version
+  Resolves: RHEL-173501
+
+* Mon Apr 13 2026 Sergio Arroutbi <sarroutb@redhat.com> - 22-1
+- Rebase to clevis-22 upstream version
+  Resolves: #RHEL-944
+
 * Mon Jan 12 2026 Sergio Correia <scorreia@redhat.com> - 21-209
 - Add clevis user to tss group via sysusers
   Resolves: RHEL-132187
