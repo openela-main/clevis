@@ -1,0 +1,90 @@
+From c4b68e6f20a851f1d0b2a489a16ac38b2a7dda8e Mon Sep 17 00:00:00 2001
+From: Sergio Arroutbi <sarroutb@redhat.com>
+Date: Fri, 16 Oct 2026 10:19:29 +0200
+Subject: [PATCH] Fix truncation errors (happening when -O2 enabled)
+
+meson setup build defaults to --buildtype=debug which uses -O0.
+At this level, GCC doesn't perform deep enough data-flow analysis
+to detect that g_sock_file (1024 bytes) can exceed sock_addr.sun_path
+(108 bytes), so -Wstringop-truncation never fires.
+In other compilation scenarios, such as RPM build (centpkg),
+%meson uses --buildtype=plain with CFLAGS containing -O2.
+At this level, GCC tracks buffer sizes and sees the potential truncation
+Combined with -Werror from meson.build, it becomes a
+fatal error.
+
+Signed-off-by: Sergio Arroutbi <sarroutb@redhat.com>
+---
+ .github/workflows/build.yml                          |  4 +++-
+ src/pins/pkcs11/clevis-pkcs11-afunix-socket-unlock.c | 12 ++++++++----
+ 2 files changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 7ac4858..87e5a27 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -29,6 +29,8 @@ jobs:
+             stable: false
+           - os: ubuntu:devel
+             stable: false
++          - os: quay.io/centos/centos:stream10
++            extra_cflags: "-O2"
+     steps:
+       - uses: actions/checkout@v4
+ 
+@@ -43,7 +45,7 @@ jobs:
+           mkdir -p build && cd build
+           export ninja=$(command -v ninja)
+           [ -z "${ninja}" ] && export ninja=$(command -v ninja-build)
+-          export CFLAGS="-g -coverage"
++          export CFLAGS="-g -coverage ${{ matrix.extra_cflags }}"
+           meson .. || cat meson-logs/meson-log.txt >&2
+           ${ninja}
+ 
+diff --git a/src/pins/pkcs11/clevis-pkcs11-afunix-socket-unlock.c b/src/pins/pkcs11/clevis-pkcs11-afunix-socket-unlock.c
+index c69af0e..833a798 100644
+--- a/src/pins/pkcs11/clevis-pkcs11-afunix-socket-unlock.c
++++ b/src/pins/pkcs11/clevis-pkcs11-afunix-socket-unlock.c
+@@ -44,6 +44,10 @@ const char* VERSION = "v0.0.1";
+ #define MAX_ENTRIES 1024
+ #define MAX_KEY 1024
+ 
++#ifndef UNIX_PATH_MAX
++#define UNIX_PATH_MAX (sizeof(((struct sockaddr_un *)0)->sun_path))
++#endif
++
+ const uint16_t DEFAULT_MAX_ITERATIONS = 3;
+ const uint16_t MAX_PATH = 1024;
+ const uint16_t MAX_CONTROL_MSG = 1024;
+@@ -62,8 +66,8 @@ volatile sig_atomic_t thread_loop = 1;
+ volatile sig_atomic_t control_thread_info = 0;
+ pthread_mutex_t mutex;
+ FILE* logfile = NULL;
+-static char g_sock_file[1024];
+-static char g_sock_control_file[1024];
++static char g_sock_file[UNIX_PATH_MAX];
++static char g_sock_control_file[UNIX_PATH_MAX];
+ 
+ static int
+ get_control_socket_name(const char* file_sock, char* control_sock, uint32_t control_sock_len) {
+@@ -110,7 +114,7 @@ static void* control_thread(void *targ) {
+     socklen_t len;
+     memset(&control_addr, 0, sizeof(control_addr));
+     control_addr.sun_family = AF_UNIX;
+-    strncpy(control_addr.sun_path, control_sock, sizeof(control_addr.sun_path)-1);
++    snprintf(control_addr.sun_path, sizeof(control_addr.sun_path), "%s", control_sock);
+     unlink(control_sock);
+     s = socket(AF_UNIX, SOCK_STREAM, 0);
+     if (s == -1) {
+@@ -301,7 +305,7 @@ int main(int argc, char* argv[]) {
+ 
+     memset(&sock_addr, 0, sizeof(sock_addr));
+     sock_addr.sun_family = AF_UNIX;
+-    strncpy(sock_addr.sun_path, g_sock_file, sizeof(sock_addr.sun_path)-1);
++    snprintf(sock_addr.sun_path, sizeof(sock_addr.sun_path), "%s", g_sock_file);
+     s = socket(AF_UNIX, SOCK_STREAM, 0);
+     if (s == -1) {
+         perror("socket");
+-- 
+2.56.0
+

@@ -1,5 +1,5 @@
 Name:           clevis
-Version:        23
+Version:        24
 Release:        1%{?dist}
 Summary:        Automated decryption framework
 
@@ -7,6 +7,9 @@ License:        GPLv3+
 URL:            https://github.com/latchset/%{name}
 Source0:        https://github.com/latchset/%{name}/releases/download/v%{version}/%{name}-%{version}.tar.xz
 Source1:        clevis.sysusers
+
+Patch0001:      0001-Fix-truncation-errors-happening-when-O2-enabled.patch
+Patch0002:      0002-pkcs11-test-non-root-rejection-in-afunix-socket-unlo.patch
 
 BuildRequires:  git-core
 BuildRequires:  gcc
@@ -219,6 +222,14 @@ systemctl preset %{name}-luks-askpass.path >/dev/null 2>&1 || :
 %attr(4755, root, root) %{_libexecdir}/%{name}-luks-udisks2
 
 %changelog
+* Wed Nov 25 2026 Marek Safarik <msafarik@redhat.com> - 24-1
+- Rebase to clevis-24 upstream version
+  Resolves: RHEL-282720
+  Resolves: RHEL-282702
+  Resolves: RHEL-282693
+  Resolves: RHEL-282685
+  Resolves: RHEL-282056
+
 * Wed May 13 2026 Sergio Arroutbi <sarroutb@redhat.com> - 23-1
 - Rebase to clevis-23 upstream version
   Resolves: RHEL-173501

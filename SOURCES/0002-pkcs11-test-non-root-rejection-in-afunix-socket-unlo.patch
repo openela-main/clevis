@@ -1,0 +1,60 @@
+From c3170a3594076c99a92f8c73cd485017a9d67641 Mon Sep 17 00:00:00 2001
+From: Sergio Arroutbi <sarroutb@redhat.com>
+Date: Fri, 16 Oct 2026 09:54:49 +0200
+Subject: [PATCH 1/2] pkcs11: test non-root rejection in afunix-socket-unlock
+ (#591)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The daemon enforces root-only access on its control and data
+sockets via SO_PEERCRED UID checks (security requirement for
+key material handling). Non-root connections are rejected but
+the daemon keeps running — this is the correct behavior.
+
+Previously the test assumed root and failed with EPIPE when run
+as a non-root user. Instead of skipping, verify the daemon
+rejects the connection, logs the caller's UID, and stays alive.
+Root users continue to run the full protocol test suite.
+
+Signed-off-by: Sergio Arroutbi <sarroutb@redhat.com>
+---
+ src/pins/pkcs11/tests/afunix-socket-unlock | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/src/pins/pkcs11/tests/afunix-socket-unlock b/src/pins/pkcs11/tests/afunix-socket-unlock
+index 54694a2..871d86f 100755
+--- a/src/pins/pkcs11/tests/afunix-socket-unlock
++++ b/src/pins/pkcs11/tests/afunix-socket-unlock
+@@ -34,7 +34,7 @@ SOCK="${TMP}/test.sock"
+ CONTROL_SOCK="${TMP}/test.control.sock"
+ LOG="${TMP}/daemon.log"
+ 
+-# Start daemon: 1 iteration, no start delay
++# Start daemon: 3 iterations, no start delay
+ clevis-pkcs11-afunix-socket-unlock \
+     -f "${SOCK}" -c "${CONTROL_SOCK}" -l "${LOG}" -t 3 -s 0 &
+ DAEMON_PID=$!
+@@ -43,6 +43,19 @@ sleep 1
+ # Verify daemon is running
+ kill -0 "${DAEMON_PID}"
+ 
++if [ "$(id -u)" != 0 ]; then
++    # --- Non-root: verify the daemon rejects connections and stays alive ---
++    echo -n "test-device,test-passphrase" | \
++        socat UNIX-CONNECT:"${CONTROL_SOCK}" - 2>/dev/null || true
++    sleep 1
++    kill -0 "${DAEMON_PID}"
++    grep "Rejected control connection from UID $(id -u)" "${LOG}"
++    echo "Non-root rejection test passed"
++    exit 0
++fi
++
++# --- Root tests below ---
++
+ # --- Test 1: normal device,passphrase ---
+ echo -n "test-device,test-passphrase" | \
+     socat UNIX-CONNECT:"${CONTROL_SOCK}" -
+-- 
+2.56.0
+
